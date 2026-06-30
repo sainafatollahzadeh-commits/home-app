@@ -1,12 +1,21 @@
 import express from "express";
+import { readFileSync } from "fs";
 
 const app = express();
 app.use(express.json());
 
-const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
+function getApiKey() {
+  if (process.env.ANTHROPIC_API_KEY) return { header: "x-api-key", value: process.env.ANTHROPIC_API_KEY };
+  const tokenFile = process.env.CLAUDE_SESSION_INGRESS_TOKEN_FILE;
+  if (tokenFile) {
+    try { return { header: "Authorization", value: "Bearer " + readFileSync(tokenFile, "utf8").trim() }; } catch {}
+  }
+  return null;
+}
 
 app.post("/api/recipes", async (req, res) => {
-  if (!ANTHROPIC_API_KEY) {
+  const auth = getApiKey();
+  if (!auth) {
     return res.status(500).json({ error: "ANTHROPIC_API_KEY is not configured on the server." });
   }
   const { prompt } = req.body || {};
@@ -19,7 +28,7 @@ app.post("/api/recipes", async (req, res) => {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "x-api-key": ANTHROPIC_API_KEY,
+        [auth.header]: auth.value,
         "anthropic-version": "2023-06-01"
       },
       body: JSON.stringify({
